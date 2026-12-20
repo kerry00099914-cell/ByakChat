@@ -2,6 +2,7 @@
   'use strict';
   function $(id) { return document.getElementById(id); }
   var app = document.querySelector('.app'), list = $('list'), inp = $('inp'), sendBtn = $('send');
+  var urlEl = $('url'), urlBox = $('urlBox');
   var sheet = $('sheet'), keyEl = $('key'), modelEl = $('model'), hintEl = $('hint'), provsEl = $('provs');
 
   var PROV = {
@@ -9,12 +10,15 @@
     gemini: { name: 'Gemini', url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: 'gemini-2.5-flash', hint: 'Ключ: aistudio.google.com/apikey' },
     openrouter: { name: 'OpenRouter', url: 'https://openrouter.ai/api/v1/chat/completions', model: 'openrouter/free', hint: 'Ключ: openrouter.ai/keys' }
   };
-  var ORDER = ['groq', 'gemini', 'openrouter'];
+  PROV.mistral = { name: 'Mistral', url: 'https://api.mistral.ai/v1/chat/completions', model: 'mistral-small-latest', hint: 'Ключ: console.mistral.ai' };
+  PROV.custom = { name: 'Свой', url: '', model: '', hint: 'Любой сервис с OpenAI-совместимым API' };
+  var ORDER = ['mistral', 'custom', 'groq', 'gemini', 'openrouter'];
 
   function load(k, d) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 
-  var cfg = load('cfg', { p: 'groq', keys: {}, models: {} });
+  var cfg = load('cfg', { p: 'mistral', keys: {}, models: {} });
+  cfg.urls = cfg.urls || {};
   var hist = load('hist', []);
   var busy = false, editP = cfg.p;
 
@@ -49,13 +53,14 @@
     var text = inp.value.replace(/^\s+|\s+$/g, '');
     if (!text || busy) return;
     var p = PROV[cfg.p], key = cfg.keys[cfg.p];
-    if (!key) { openSheet(); return; }
+    var url = cfg.p === 'custom' ? (cfg.urls.custom || '') : p.url;
+    if (!key || !url) { openSheet(); return; }
     inp.value = ''; grow();
     addMsg('u', text); hist.push({ role: 'user', content: text }); sync();
     sendBtn.className = 'send fly off'; busy = true;
     var t = typing();
     var msgs = [{ role: 'system', content: 'Отвечай на языке пользователя, понятно и по делу.' }].concat(hist.slice(-20));
-    post(p.url, key, JSON.stringify({ model: cfg.models[cfg.p] || p.model, messages: msgs, temperature: 0.7 }), function (status, body) {
+    post(url, key, JSON.stringify({ model: cfg.models[cfg.p] || p.model, messages: msgs, temperature: 0.7 }), function (status, body) {
       list.removeChild(t); busy = false; sendBtn.className = 'send';
       var out = null, err = null;
       try {
@@ -88,7 +93,8 @@
     var h = '';
     for (var i = 0; i < ORDER.length; i++) h += '<button class="pv' + (ORDER[i] === editP ? ' on' : '') + '" data-p="' + ORDER[i] + '">' + PROV[ORDER[i]].name + '</button>';
     provsEl.innerHTML = h;
-    keyEl.value = cfg.keys[editP] || ''; modelEl.value = cfg.models[editP] || PROV[editP].model; hintEl.textContent = PROV[editP].hint + ' (бесплатно)';
+    urlBox.style.display = editP === 'custom' ? 'block' : 'none'; urlEl.value = cfg.urls[editP] || '';
+    keyEl.value = cfg.keys[editP] || ''; modelEl.value = cfg.models[editP] || PROV[editP].model; hintEl.textContent = PROV[editP].hint;
   }
   function openSheet() { editP = cfg.p; fillSheet(); sheet.className = 'sheet open'; }
   function closeSheet() { sheet.className = 'sheet'; inp.blur(); keyEl.blur(); modelEl.blur(); }
@@ -96,16 +102,16 @@
   $('shade').addEventListener('click', closeSheet, false);
   provsEl.addEventListener('click', function (e) {
     var p = e.target.getAttribute && e.target.getAttribute('data-p'); if (!p) return;
-    cfg.keys[editP] = keyEl.value.replace(/\s/g, ''); cfg.models[editP] = modelEl.value.replace(/\s/g, '');
+    cfg.keys[editP] = keyEl.value.replace(/\s/g, ''); cfg.models[editP] = modelEl.value.replace(/\s/g, ''); cfg.urls[editP] = urlEl.value.replace(/\s/g, '');
     editP = p; fillSheet();
   }, false);
   $('save').addEventListener('click', function () {
-    cfg.keys[editP] = keyEl.value.replace(/\s/g, ''); cfg.models[editP] = modelEl.value.replace(/\s/g, '') || PROV[editP].model;
+    cfg.keys[editP] = keyEl.value.replace(/\s/g, ''); cfg.models[editP] = modelEl.value.replace(/\s/g, '') || PROV[editP].model; cfg.urls[editP] = urlEl.value.replace(/\s/g, '');
     cfg.p = editP; save('cfg', cfg); closeSheet();
   }, false);
 
   /* ---------- start ---------- */
   for (var i = 0; i < hist.length; i++) addMsg(hist[i].role === 'user' ? 'u' : 'a', hist[i].content);
   sync();
-  if (!cfg.keys[cfg.p]) setTimeout(openSheet, 900);
+  if (!cfg.keys[cfg.p] || (cfg.p === 'custom' && !cfg.urls.custom)) setTimeout(openSheet, 900);
 })();
