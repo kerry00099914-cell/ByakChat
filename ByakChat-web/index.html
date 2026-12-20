@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-title" content="ByakChat">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>ByakChat</title>
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/icon-60.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="app">
+  <header class="top">
+    <button class="ib" id="menuBtn" aria-label="Чаты"><i class="bars"></i></button>
+    <div class="ttl">ByakChat</div>
+    <div class="acts">
+      <button class="ib" id="newBtn" aria-label="Новый чат"><i class="plus"></i></button>
+      <button class="ib" id="setBtn" aria-label="Настройки"><i class="dots"></i></button>
+    </div>
+  </header>
+  <section class="list" id="list">
+    <div class="empty" id="empty"><div class="big">ASK</div><div class="big">ME</div><p>Задайте любой вопрос</p></div>
+  </section>
+  <div class="note" id="note"></div>
+  <div class="pend" id="pend"></div>
+  <footer class="bar">
+    <button class="att" id="attBtn" aria-label="Прикрепить"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M20.5 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.8 1.8 0 0 1-2.5-2.5l7.9-7.9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <textarea id="inp" rows="1" placeholder="Сообщение"></textarea>
+    <button class="send" id="send"><i></i></button>
+  </footer>
+  <input type="file" id="file" multiple accept="image/*,text/*,.txt,.md,.json,.csv,.tsv,.log,.xml,.html,.css,.js,.ts,.py,.java,.c,.h,.cpp,.cs,.go,.rs,.rb,.php,.sh,.sql,.yml,.yaml,.ini,.swift,.kt" style="display:none">
+</main>
+
+<div class="side" id="side"><div class="sshade" id="sshade"></div>
+  <nav class="panel">
+    <div class="ph">Чаты</div>
+    <button class="newc" id="newc">Новый чат</button>
+    <div class="chl" id="chl"></div>
+  </nav>
+</div>
+
+<div class="sheet" id="sheet"><div class="shade" id="shade"></div>
+  <div class="card">
+    <div class="st">Сервис</div>
+    <div class="provs" id="provs"></div>
+    <div id="urlBox"><div class="st">Адрес API</div>
+    <input id="url" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="https://.../v1/chat/completions"></div>
+    <div class="st">API-ключ</div>
+    <input id="key" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="вставьте ключ">
+    <div class="hint" id="hint"></div>
+    <div class="st">Модель</div>
+    <input id="model" type="text" autocomplete="off" autocapitalize="off" autocorrect="off">
+    <button class="save" id="save">Сохранить</button>
+  </div>
+</div>
+<script src="js/app.js"></script>
+</body>
+</html>
