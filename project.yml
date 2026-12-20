@@ -24,7 +24,9 @@ targets:
     info:
       path: Info.plist
       properties:
-        CFBundleDisplayName: Chat
+        CFBundleDisplayName: ByakChat
+        NSPhotoLibraryUsageDescription: Чтобы прикреплять фото к сообщениям
+        NSCameraUsageDescription: Чтобы снимать фото для сообщений
         UILaunchStoryboardName: LaunchScreen
         UIRequiresFullScreen: true
         UISupportedInterfaceOrientations:
