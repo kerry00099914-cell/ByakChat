@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Chat</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main class="app">
+  <header class="top">
+    <div class="ttl">CHAT</div>
+    <div class="acts">
+      <button class="ib" id="newBtn"><i class="plus"></i></button>
+      <button class="ib" id="setBtn"><i class="dots"></i></button>
+    </div>
+  </header>
+  <section class="list" id="list">
+    <div class="empty" id="empty"><div class="big">ASK</div><div class="big">ME</div><p>Задайте любой вопрос</p></div>
+  </section>
+  <footer class="bar">
+    <textarea id="inp" rows="1" placeholder="Сообщение"></textarea>
+    <button class="send" id="send"><i></i></button>
+  </footer>
+</main>
+<div class="sheet" id="sheet"><div class="shade" id="shade"></div>
+  <div class="card">
+    <div class="st">СЕРВИС</div>
+    <div class="provs" id="provs"></div>
+    <div class="st">API-КЛЮЧ</div>
+    <input id="key" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="вставьте ключ">
+    <div class="hint" id="hint"></div>
+    <div class="st">МОДЕЛЬ</div>
+    <input id="model" type="text" autocomplete="off" autocapitalize="off" autocorrect="off">
+    <button class="save" id="save">Сохранить</button>
+  </div>
+</div>
+<script src="js/app.js"></script>
+</body>
+</html>
