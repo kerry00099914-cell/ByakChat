@@ -41,7 +41,7 @@
   var chat = null, curId = load('cur', null);
   for (var ci = 0; ci < chats.length; ci++) if (chats[ci].id === curId) chat = chats[ci];
 
-  var busy = false, editP = cfg.p, pend = [], inflight = 0, armed = null, renaming = null, noteT = 0;
+  var run = 0, cancel = null, busy = false, editP = cfg.p, pend = [], inflight = 0, armed = null, renaming = null, noteT = 0;
 
   function titleFrom(text, fallback) {
     var t = trim(String(text || '').replace(/\s+/g, ' '));
@@ -85,7 +85,8 @@
       if (ex.gone) { var g = document.createElement('span'); g.className = 'fc'; g.textContent = ex.gone > 1 ? 'Фото удалены из памяти' : 'Фото удалено из памяти'; w.appendChild(g); }
       d.appendChild(w);
     }
-    if (text) { var t = document.createElement('div'); t.textContent = text; d.appendChild(t); }
+    if (text) { var t = document.createElement('div'); if (role === 'a' && !cls) t.innerHTML = md(text); else t.textContent = text; d.appendChild(t); }
+    if (role === 'a' && !cls) { d.raw = text; d.insertAdjacentHTML('beforeend', '<div class="tools">' + button('cp', 'Копировать') + button('tts', 'Озвучить') + '</div>'); }
     list.appendChild(d); toBottom(); return d;
   }
   function toBottom() { list.scrollTop = list.scrollHeight; }
@@ -103,7 +104,7 @@
       var m = chat.msgs[i];
       addMsg(m.role === 'user' ? 'u' : 'a', m.content, '', { imgs: m.imgs, files: m.files, gone: m.gone });
     }
-    sync();
+    markLast(); sync();
   }
   function note(t) {
     noteEl.textContent = t; noteEl.className = 'note on';
@@ -125,7 +126,7 @@
   }
 
   function apiMessages(target) {
-    var sl = target.msgs.slice(-20), out = [{ role: 'system', content: 'Отвечай на языке пользователя, понятно и по делу.' }];
+    var sl = target.msgs.slice(-20), out = [{ role: 'system', content: 'Отвечай на языке пользователя, понятно и по делу.' + (cfg.persona ? '\n' + cfg.persona : '') }];
     for (var i = 0; i < sl.length; i++) {
       var m = sl[i];
       if (m.role !== 'user') { out.push({ role: 'assistant', content: m.content }); continue; }
@@ -147,9 +148,8 @@
   function send() {
     var text = trim(inp.value);
     if ((!text && !pend.length) || busy || inflight) return;
-    var p = PROV[cfg.p], key = cfg.keys[cfg.p];
-    var url = cfg.p === 'custom' ? (cfg.urls.custom || '') : p.url;
-    if (!key || !url) { openSheet(); return; }
+    if (!ready()) return;
+    var kept = pend;
     var imgs = [], files = [], i;
     for (i = 0; i < pend.length; i++) { if (pend[i].t === 'img') imgs.push(pend[i].data); else files.push({ name: pend[i].name, text: pend[i].text }); }
     if (!chat) {
@@ -162,38 +162,94 @@
     target.msgs.push(um); touch(target);
     inp.value = ''; grow(); pend = []; renderPend();
     addMsg('u', text, '', { imgs: imgs, files: files }); sync(); persist();
-    sendBtn.className = 'send fly off'; busy = true;
-    var t = typing();
-    post(url, key, JSON.stringify({ model: cfg.models[cfg.p] || p.model, messages: apiMessages(target), temperature: 0.7 }), function (status, body) {
-      if (t.parentNode) t.parentNode.removeChild(t);
-      busy = false; sendBtn.className = 'send';
-      var out = null, err = null;
+    request(target, function (stopped) {
+      target.msgs.pop();
+      if (!target.msgs.length) { var ix = chats.indexOf(target); if (ix > -1) chats.splice(ix, 1); if (chat === target) chat = null; }
+      persist();
+      if (stopped) { showChat(); inp.value = text; pend = kept; renderPend(); grow(); }
+    });
+  }
+  function ready() {
+    var url = cfg.p === 'custom' ? cfg.urls.custom : PROV[cfg.p].url;
+    if (cfg.keys[cfg.p] && url) return url;
+    openSheet(); return null;
+  }
+  function done() { busy = false; cancel = null; sendBtn.className = 'send'; }
+  function request(target, undo) {
+    var t = typing(), my = ++run, um = target.msgs[target.msgs.length - 1];
+    function drop() { if (t.parentNode) t.parentNode.removeChild(t); done(); }
+    busy = true; sendBtn.className = 'send stop';
+    cancel = function () { run++; drop(); undo(true); sync(); };
+    post(ready(), cfg.keys[cfg.p], JSON.stringify({ model: cfg.models[cfg.p] || PROV[cfg.p].model, messages: apiMessages(target), temperature: 0.7 }), function (status, body) {
+      if (my !== run) return;
+      drop();
+      var out = null, err = body;
       try {
         var j = JSON.parse(body);
         if (j.choices && j.choices[0] && j.choices[0].message) out = j.choices[0].message.content;
         else err = (j.error && (j.error.message || j.error)) || body;
-      } catch (e) { err = body; }
+      } catch (e) {}
       if (out !== null) {
         target.msgs.push({ role: 'assistant', content: out });
         if (target.msgs.length > MAX_MSGS) target.msgs.splice(0, target.msgs.length - MAX_MSGS);
         touch(target); persist();
-        if (chat === target) addMsg('a', out);
+        if (chat === target) { addMsg('a', out); markLast(); }
       } else {
         var hint = status === 401 || status === 403 ? ' Проверьте ключ в настройках.' : status === 429 ? ' Лимит запросов, подождите немного.' : '';
-        if ((status === 400 || status === 422) && (imgs.length || um.imgs)) hint += ' Возможно, модель не принимает фото: смените модель в настройках.';
-        target.msgs.pop();
-        if (!target.msgs.length) { var ix = chats.indexOf(target); if (ix > -1) chats.splice(ix, 1); if (chat === target) chat = null; }
-        persist();
+        if ((status === 400 || status === 422) && um.imgs) hint += ' Возможно, модель не принимает фото.';
+        undo(false);
         if (chat === target || !chat) addMsg('a', 'Ошибка ' + status + ': ' + String(err).slice(0, 220) + hint, 'err');
       }
       sync();
     });
   }
+  function regen() {
+    var target = chat;
+    if (busy || !target || !target.msgs.length || !ready()) return;
+    var old = target.msgs.pop(); showChat();
+    request(target, function () { target.msgs.push(old); persist(); if (chat === target) showChat(); });
+  }
+  function button(a, label) { return '<button class="tb" data-a="' + a + '">' + label + '</button>'; }
+  function markLast() {
+    var r = list.querySelector('[data-a=rg]'); if (r) r.parentNode.removeChild(r);
+    var all = list.querySelectorAll('.tools');
+    if (all.length && chat && chat.msgs.length && chat.msgs[chat.msgs.length - 1].role === 'assistant') all[all.length - 1].insertAdjacentHTML('beforeend', button('rg', 'Заново'));
+  }
+  function md(s) {
+    var parts = String(s).split('```'), h = '';
+    for (var i = 0; i < parts.length; i++) {
+      if (i % 2) h += '<pre>' + esc(parts[i].replace(/^[\w+#-]*\n/, '').replace(/\n$/, '')) + '</pre>';
+      else h += esc(parts[i].replace(/^\n+|\n+$/g, ''))
+        .replace(/`([^`\n]+)`/g, '<code>$1</code>')
+        .replace(/\*\*([^\n]+?)\*\*/g, '<b>$1</b>')
+        .replace(/^#{1,6} +(.*)$/gm, '<b>$1</b>')
+        .replace(/^(\s*)[*-] +/gm, '$1• ');
+    }
+    return h;
+  }
+  function copy(s) {
+    var a = document.createElement('textarea'); a.value = s; a.setAttribute('readonly', ''); a.style.position = 'fixed'; a.style.opacity = 0;
+    document.body.appendChild(a); a.select(); a.setSelectionRange(0, s.length);
+    var ok = document.execCommand('copy'); document.body.removeChild(a);
+    note(ok ? 'Скопировано' : 'Не получилось скопировать');
+  }
+  function speak(s) {
+    var y = window.speechSynthesis;
+    if (!y) { note('Озвучка недоступна'); return; }
+    if (y.speaking) { y.cancel(); return; }
+    var u = new SpeechSynthesisUtterance(s.replace(/[*#`]/g, '')); u.lang = /[а-яё]/i.test(s) ? 'ru-RU' : 'en-US'; y.speak(u);
+  }
+  list.addEventListener('click', function (e) {
+    var a = e.target.getAttribute('data-a'); if (!a) return;
+    if (a === 'rg') { regen(); return; }
+    var raw = e.target.parentNode.parentNode.raw;
+    if (a === 'cp') copy(raw); else speak(raw);
+  }, false);
 
   function grow() { inp.style.height = 'auto'; inp.style.height = Math.min(inp.scrollHeight, 130) + 'px'; setTimeout(toBottom, 0); }
   inp.addEventListener('input', grow, false);
   inp.addEventListener('focus', function () { setTimeout(toBottom, 350); }, false);
-  sendBtn.addEventListener('click', send, false);
+  sendBtn.addEventListener('click', function () { if (busy) cancel(); else send(); }, false);
 
   /* ---------- вложения ---------- */
   function renderPend() {
@@ -259,7 +315,8 @@
   function renderSide() {
     var h = '';
     for (var i = 0; i < chats.length; i++) {
-      var c = chats[i], on = chat && chat.id === c.id;
+      var c = chats[i], on = chat && chat.id === c.id, q = $('q').value.toLowerCase();
+      if (q && (c.title + ' ' + c.msgs.map(function (m) { return m.content; }).join(' ')).toLowerCase().indexOf(q) < 0) continue;
       h += '<div class="row' + (on ? ' on' : '') + '" data-id="' + c.id + '">';
       if (renaming === c.id) {
         h += '<input class="ri" type="text" value="' + esc(c.title) + '" autocomplete="off" autocorrect="off" maxlength="60">';
@@ -272,9 +329,9 @@
       }
       h += '</div>';
     }
-    chl.innerHTML = h || '<div class="emp">Пока нет чатов</div>';
+    chl.innerHTML = h || '<div class="emp">' + (chats.length ? 'Ничего не найдено' : 'Пока нет чатов') + '</div>';
   }
-  function openSide() { inp.blur(); armed = null; renaming = null; renderSide(); side.className = 'side open'; }
+  function openSide() { inp.blur(); armed = null; renaming = null; $('q').value = ''; renderSide(); side.className = 'side open'; }
   function closeSide() { side.className = 'side'; armed = null; renaming = null; }
   function findChat(id) { for (var i = 0; i < chats.length; i++) if (chats[i].id === id) return chats[i]; return null; }
   function commitRename() {
@@ -336,7 +393,16 @@
     urlBox.style.display = editP === 'custom' ? 'block' : 'none'; urlEl.value = cfg.urls[editP] || '';
     keyEl.value = cfg.keys[editP] || ''; modelEl.value = cfg.models[editP] || PROV[editP].model; hintEl.textContent = PROV[editP].hint + '\n' + PROV[editP].vis;
   }
-  function openSheet() { editP = cfg.p; fillSheet(); sheet.className = 'sheet open'; }
+  var THEMES = [['dark', 'Тёмная'], ['light', 'Светлая'], ['blue', 'Синяя']];
+  function theme() {
+    var cur = cfg.theme || 'dark', h = '';
+    document.body.className = cur === 'dark' ? '' : 't ' + cur;
+    for (var i = 0; i < THEMES.length; i++) h += '<button class="pv' + (THEMES[i][0] === cur ? ' on' : '') + '" data-t="' + THEMES[i][0] + '">' + THEMES[i][1] + '</button>';
+    $('themes').innerHTML = h;
+  }
+  $('themes').addEventListener('click', function (e) { var t = e.target.getAttribute('data-t'); if (t) { cfg.theme = t; save('cfg', cfg); theme(); } }, false);
+  $('q').addEventListener('input', renderSide, false);
+  function openSheet() { editP = cfg.p; $('persona').value = cfg.persona || ''; fillSheet(); sheet.className = 'sheet open'; }
   function closeSheet() { sheet.className = 'sheet'; inp.blur(); keyEl.blur(); modelEl.blur(); }
   $('setBtn').addEventListener('click', openSheet, false);
   $('shade').addEventListener('click', closeSheet, false);
@@ -347,10 +413,11 @@
   }, false);
   $('save').addEventListener('click', function () {
     cfg.keys[editP] = keyEl.value.replace(/\s/g, ''); cfg.models[editP] = modelEl.value.replace(/\s/g, '') || PROV[editP].model; cfg.urls[editP] = urlEl.value.replace(/\s/g, '');
-    cfg.p = editP; save('cfg', cfg); closeSheet();
+    cfg.p = editP; cfg.persona = trim($('persona').value); save('cfg', cfg); closeSheet();
   }, false);
 
   /* ---------- старт ---------- */
+  theme();
   showChat();
   if (!cfg.keys[cfg.p] || (cfg.p === 'custom' && !cfg.urls.custom)) setTimeout(openSheet, 900);
 })();
